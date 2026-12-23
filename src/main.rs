@@ -5,6 +5,9 @@ use std::process::ExitCode;
 
 use rdpi::{node, session, tcpnode, tun};
 
+#[cfg(windows)]
+const USAGE:&str="R-DPI 0.4.12 Windows ARM64 client. Use Connect.cmd or proto c - R_IP:PORT TUN CLIENT_IPV4 [--tcp] [--tls SNI]. Supply 81 binary key bytes on stdin.";
+#[cfg(unix)]
 const USAGE: &str = "\
 R-DPI (Retarded-DPI) - Linux cascade VPN
 
@@ -123,6 +126,8 @@ fn address(text: &str, listen: bool) -> Result<SocketAddr, Box<dyn Error>> {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
+    #[cfg(windows)]
+    if !matches!(args.first().map(String::as_str), Some("c"|"--version"|"--help"|"-h")) || args.iter().any(|a|matches!(a.as_str(),"--policy"|"--geoip")){return Err(USAGE.into());}
     match args.as_slice() {
         [cmd] if cmd == "--version" => println!("R-DPI {}", env!("CARGO_PKG_VERSION")),
         [cmd] if cmd == "--help" || cmd == "-h" => println!("{USAGE}"),

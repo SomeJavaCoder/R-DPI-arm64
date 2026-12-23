@@ -1,6 +1,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
+#[cfg(windows)]
+use crate::win::{AsRawFd,RawFd,self as libc};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, RawFd};
 use std::time::{Duration, Instant};
 
@@ -17,6 +20,9 @@ const TICK: Duration = Duration::from_millis(250);
 
 // Ask the kernel to never fragment outer datagrams: EMSGSIZE then becomes the
 // signal that the path shrunk, instead of silent fragmentation blackholes.
+#[cfg(windows)]
+fn pmtudisc(sock:&UdpSocket){ libc::option(sock.as_raw_fd(),if sock.local_addr().unwrap().is_ipv4(){0}else{41},14,1); }
+#[cfg(unix)]
 fn pmtudisc(sock: &UdpSocket) {
     // Kernel ABI constants missing from the libc crate: IP_PMTUDISC=10,
     // IPV6_MTU_DISCOVER=23, value 2 = PMTUDISC_DO for both families.
@@ -37,6 +43,9 @@ fn pmtudisc(sock: &UdpSocket) {
     }
 }
 
+#[cfg(windows)]
+fn socket_mtu(_: &UdpSocket)->Option<usize>{None}
+#[cfg(unix)]
 fn socket_mtu(sock: &UdpSocket) -> Option<usize> {
     let (level, opt) = if sock.local_addr().ok()?.is_ipv4() {
         (libc::IPPROTO_IP, libc::IP_MTU)
@@ -87,11 +96,15 @@ fn wait(
         event(other2.unwrap_or(-1)),
         event(cancel.unwrap_or(-1)),
     ];
+    #[cfg(unix)]
     let timeout = libc::timespec {
         tv_sec: 0,
         tv_nsec: delay.min(TICK).as_nanos() as _,
     };
     // Android closes the writer of a pipe to interrupt both the handshake and the data loop.
+    #[cfg(windows)]
+    let n = libc::wait(&mut fds,delay.min(TICK))?;
+    #[cfg(unix)]
     let n = unsafe { libc::ppoll(fds.as_mut_ptr(), fds.len() as _, &timeout, std::ptr::null()) };
     if n < 0 {
         let error = io::Error::last_os_error();
@@ -133,7 +146,7 @@ fn receive(sock: &UdpSocket) -> io::Result<Option<(SocketAddr, Vec<u8>)>> {
     match sock.recv_from(&mut buf) {
         Ok((n, peer)) if n <= MAX_WIRE => Ok(Some((peer, buf[..n].to_vec()))),
         Ok(_) => Ok(None),
-        Err(e) if transient(&e) => Ok(None),
+        Err(e) if transient(&e) || e.raw_os_error()==Some(libc::EMSGSIZE) => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -851,6 +864,7 @@ pub fn client(
     let mut split = split;
     loop {
         let sock = connect(remote)?;
+        #[cfg(unix)]
         if split.is_some() {
             // SO_MARK exempts the daemon's own transport in the classify
             // chain; harmless when no policy table exists.
@@ -868,7 +882,7 @@ pub fn client(
         if let Err(e) = client.run_once(
             &sock,
             None,
-            || eprintln!("C: end-to-end session ready"),
+            || { #[cfg(windows)] println!("RDPI_READY"); eprintln!("C: end-to-end session ready") },
             stub.as_ref(),
             split.as_mut(),
         ) {
@@ -1254,6 +1268,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(unix)]
     fn pmtudisc_really_sets_df_on_the_socket() {
         let sock = UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
         pmtudisc(&sock);

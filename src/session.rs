@@ -1,6 +1,11 @@
+#[cfg(unix)]
 use std::fs::{DirBuilder, OpenOptions};
-use std::io::{self, Read, Write};
+#[cfg(unix)]
+use std::io::Write;
+use std::io::{self, Read};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+#[cfg(unix)]
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,6 +27,7 @@ pub struct Keys {
     pub back: Profile,
 }
 
+#[cfg(unix)]
 pub fn generate(dir: &str) -> io::Result<()> {
     let root = Path::new(dir);
     DirBuilder::new().mode(0o700).create(root)?;
@@ -50,6 +56,7 @@ pub fn generate(dir: &str) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 pub fn load(role: u8, path: &str) -> io::Result<Keys> {
     let mut f = OpenOptions::new()
         .read(true)
@@ -64,6 +71,22 @@ pub fn load(role: u8, path: &str) -> io::Result<Keys> {
     let mut data = Zeroizing::new([0; 81]);
     f.read_exact(data.as_mut())?;
     decode(role, data.as_ref())
+}
+
+#[cfg(windows)]
+pub fn generate(_: &str)->io::Result<()>{Err(io::Error::other("generate keys on the Linux server"))}
+#[cfg(windows)]
+pub fn load(role:u8,path:&str)->io::Result<Keys>{
+    if role!=b'c' || path!="-" {return Err(io::Error::other("Windows client requires key via stdin"));}
+    let mut data=Zeroizing::new([0u8;81]);
+    io::stdin().read_exact(data.as_mut())?;
+    if std::env::var("RDPI_WATCH_STDIN").as_deref()==Ok("1"){
+        std::thread::spawn(||{
+            let _=io::stdin().read(&mut [0u8;1]);
+            crate::win::STOP.store(true,std::sync::atomic::Ordering::Release);
+        });
+    }
+    decode(role,data.as_ref())
 }
 
 pub fn decode(role: u8, data: &[u8]) -> io::Result<Keys> {

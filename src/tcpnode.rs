@@ -1,6 +1,9 @@
 ﻿use std::collections::VecDeque;
 use std::io;
 use std::net::{SocketAddr, TcpListener, TcpStream};
+#[cfg(windows)]
+use crate::win::{AsRawFd,RawFd,self as libc};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, RawFd};
 use std::time::{Duration, Instant};
 
@@ -38,10 +41,14 @@ fn wait(fds: &mut [libc::pollfd], delay: Duration) -> io::Result<()> {
     for fd in fds.iter_mut() {
         fd.revents = 0;
     }
+    #[cfg(unix)]
     let timeout = libc::timespec {
         tv_sec: 0,
         tv_nsec: delay.min(TICK).as_nanos() as _,
     };
+    #[cfg(windows)]
+    let n = libc::wait(fds,delay.min(TICK))?;
+    #[cfg(unix)]
     let n = unsafe { libc::ppoll(fds.as_mut_ptr(), fds.len() as _, &timeout, std::ptr::null()) };
     if n < 0 {
         let error = io::Error::last_os_error();
@@ -288,7 +295,7 @@ pub fn client(remote: SocketAddr, tun: Tun, keys: Keys, cfg: TcpCfg) -> io::Resu
         let result = TcpStream::connect_timeout(&remote, Duration::from_secs(8))
             .and_then(|stream| {
                 client.run_once(stream, &tun, None, || {
-                    eprintln!("C: end-to-end session ready")
+                    { #[cfg(windows)] println!("RDPI_READY"); eprintln!("C: end-to-end session ready") }
                 })
             });
         if let Err(e) = result {

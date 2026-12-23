@@ -1,6 +1,9 @@
 ﻿use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
+#[cfg(windows)]
+use crate::win::{AsRawFd,RawFd,self as libc};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, RawFd};
 
 use crate::shape;
@@ -46,6 +49,9 @@ impl Pipe {
         // Keepalive, or silently dropped connections (middlebox state expiry)
         // stay zombie-invisible for the whole retransmit timeout.
         let fd = stream.as_raw_fd();
+        #[cfg(windows)]
+        for (level,opt,value) in [(65535,8,1),(6,3,30),(6,17,10),(6,16,3)] { libc::option(fd,level,opt,value); }
+        #[cfg(unix)] {
         // Per-connection opt-in. Never change host-wide TCP defaults.
         #[cfg(target_os = "linux")]
         if std::env::var("RDPI_TCP_CC").as_deref() == Ok("bbr") {
@@ -83,6 +89,7 @@ impl Pipe {
                 std::mem::size_of::<i32>() as _,
             )
         };
+        }
         let mut pipe = Self {
             stream,
             input: VecDeque::new(),

@@ -1,10 +1,14 @@
 #[cfg(target_os = "linux")]
 use std::ffi::CString;
+#[cfg(unix)]
 use std::fs::File;
 #[cfg(target_os = "linux")]
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr};
+#[cfg(windows)]
+use crate::win::{AsRawFd,RawFd,Adapter as File};
+#[cfg(unix)]
 use std::os::fd::{AsRawFd, RawFd};
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::OpenOptionsExt;
@@ -36,6 +40,11 @@ pub fn tunnel_v6(client: Ipv4Addr) -> Ipv6Addr {
 }
 
 impl Tun {
+    #[cfg(windows)]
+    pub fn open(name:&str,client:Ipv4Addr)->io::Result<Self>{
+        if !client.is_private() || name.is_empty() || name.len()>32 || !name.bytes().all(|b|b.is_ascii_alphanumeric() || b==b'-'){return Err(io::Error::other("invalid adapter or client"));}
+        Self::attached(File::create(name)?,client)
+    }
     pub fn attached(file: File, client: Ipv4Addr) -> io::Result<Self> {
         if !client.is_private() {
             return Err(io::Error::other("expected a private client IPv4"));

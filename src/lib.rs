@@ -9,3 +9,6 @@ pub mod session;
 mod transport;
 pub mod tun;
 pub mod wire;
+
+#[cfg(windows)]
+mod win;

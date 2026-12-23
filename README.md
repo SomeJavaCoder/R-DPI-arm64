@@ -3,6 +3,12 @@
 [![ci](https://github.com/Aut0iq/R-DPI/actions/workflows/ci.yml/badge.svg)](https://github.com/Aut0iq/R-DPI/actions/workflows/ci.yml)
 [Лицензия MIT](LICENSE)
 
+## Windows 11 ARM64
+
+Экспериментальный клиент для Windows на ARM64 использует Wintun. [Сборка и подключение](windows/README.txt). Поддерживает ссылки R-DPI v1, v2 и v3. Для работы нужен настроенный сервер R-DPI. Раздельная маршрутизация Linux на Windows не поддерживается. Исходная версия проекта — [Aut0iq/R-DPI v0.4.12](https://github.com/Aut0iq/R-DPI/tree/v0.4.12).
+
+## Linux и Android
+
 R-DPI — каскадный VPN-протокол для Linux с основным транспортом TCP и дополнительным UDP. В командной строке для TCP укажите <code>--tcp</code>. Без флага сохраняется совместимость с UDP-конфигурациями. Один исполняемый файл `proto` работает в трёх режимах. **R одновременно работает сервером для C и клиентом для X.** На X заканчивается сквозное шифрование, а Linux отправляет IP-пакеты через внешний интерфейс.
 
 ```text
